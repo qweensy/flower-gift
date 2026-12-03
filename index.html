@@ -7,11 +7,11 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #020204; cursor: pointer; }
-    canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
     #rays { z-index: 1; } #txt { z-index: 2; } #gl { z-index: 3; }
-    #hint { position: fixed; left: 50%; top: 69%; transform: translateX(-50%); z-index: 4; color: rgba(255,195,225,0.8);
-      font: italic 300 15px Georgia, serif; letter-spacing: 0.14em; pointer-events: none; transition: opacity 0.8s ease;
-      text-shadow: 0 0 12px rgba(245,130,185,0.85); animation: pulse 2s infinite ease-in-out; }
+    #hint { position: fixed; left: 50%; top: 71%; transform: translateX(-50%); z-index: 4; color: rgba(255,195,225,0.85);
+      font: italic 300 16px Georgia, serif; letter-spacing: 0.14em; pointer-events: none; transition: opacity 0.8s ease;
+      text-shadow: 0 0 12px rgba(245,130,185,0.9); animation: pulse 2s infinite ease-in-out; }
     @keyframes pulse { 0%,100% { opacity: 0.35; } 50% { opacity: 0.95; } }
   </style>
 </head>
@@ -22,13 +22,17 @@
     const rc = document.getElementById('rays'), rctx = rc.getContext('2d');
     const tc = document.getElementById('txt'), tctx = tc.getContext('2d');
     const glc = document.getElementById('gl'), hint = document.getElementById('hint');
-    const gl = glc.getContext('webgl', { alpha: true, premultipliedAlpha: false, antialias: false, powerPreference: 'high-performance' });
+    const gl = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
     const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
     let W, H, dpr, pCount = 0, t = 0, morphT = 0, started = false, raf, words = [], rays = [], topPt = { x: 0, y: 0 };
     let pProg, bHeart, bPos, bCol, bSeed;
     const LANGS = ['I Love You', 'Я тебе кохаю', 'Ich liebe dich', "Je t'aime", 'Ti amo', 'Te amo', 'Я тебя люблю'];
     const img = new Image(); img.src = './lily.png'; img.onload = () => { setupShaders(); init(); };
-    const trigger = () => { if (!started) { started = true; hint.style.opacity = "0"; } }; document.addEventListener("pointerdown", trigger); document.addEventListener("touchstart", trigger, { passive: true }); document.addEventListener("click", trigger);
+    const startGift = () => { if (!started) { started = true; hint.style.opacity = '0'; } };
+    window.addEventListener('pointerdown', startGift);
+    window.addEventListener('touchstart', startGift, { passive: true });
+    window.addEventListener('click', startGift);
+
     const PARTICLE_VS = `attribute vec2 aHeart; attribute vec2 aPos; attribute vec3 aCol; attribute vec4 aSeed;
       uniform vec2 uRes; uniform float uTime; uniform float uMorph; uniform float uDpr; uniform float uScale;
       varying vec3 vCol; varying float vAlpha;
@@ -39,7 +43,7 @@
       void main() {
         float ang = aSeed.x + uTime * aSeed.y;
         float depth = sin(ang * 0.7 + aPos.y * 0.015), amp = aSeed.z * uScale;
-        float beat = 1.0 + 0.055 * sin(uTime * 0.085) * (1.0 - uMorph);
+        float beat = 1.0 + 0.06 * sin(uTime * 0.085) * (1.0 - uMorph);
         vec2 hCenter = uRes * 0.5;
         vec2 hPos = hCenter + (aHeart - hCenter) * beat + vec2(cos(ang * 1.3), sin(ang * 1.1)) * (1.4 * uScale * (1.0 - uMorph));
         float sway = sin(uTime * 0.013) * 4.5 * uScale * (1.0 - aPos.y / uRes.y) * uMorph;
@@ -51,48 +55,44 @@
         float swirl = sin(ease * 3.14159);
         vec2 dir = vec2(cos(aSeed.x + ease * 2.4), sin(aSeed.x + ease * 2.4));
         vec2 p = mix(hPos, fPos, ease) + dir * (swirl * 62.0 * uScale);
-        vec2 ndc = (p / uRes) * 2.0 - 1.0; gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+        vec2 ndc = (p / uRes) * 2.0 - 1.0;
+        gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
         float lum = aSeed.w;
-        gl_PointSize = max(1.55 * uDpr, mix(1.75, 2.75, lum) * (1.0 + depth * 0.18 + swirl * 0.35) * uScale * uDpr);
-        vec3 hCol = mix(vec3(0.90, 0.14, 0.45), vec3(1.0, 0.72, 0.88), lum);
+        gl_PointSize = max(1.65 * uDpr, mix(1.85, 2.85, lum) * (1.0 + depth * 0.18 + swirl * 0.35) * uScale * uDpr);
+        vec3 hCol = mix(vec3(0.95, 0.16, 0.48), vec3(1.0, 0.75, 0.90), lum);
         vec3 fCol = clamp(aCol * mix(0.76, 1.32, pow(lum, 1.25)) * (0.92 + 0.14 * depth), 0.0, 1.0);
         vec3 baseCol = mix(hCol, fCol, ease);
         float wave = sin(aPos.y * 0.012 - uTime * 0.045 + aSeed.x) * 0.22 * uMorph + swirl * 1.45;
         vCol = clamp(hueShift(baseCol, wave) + vec3(0.18, 0.14, 0.24) * swirl, 0.0, 1.0);
-        vAlpha = 0.94 * (0.80 + 0.20 * sin(ang * 1.5));
+        vAlpha = 0.95 * (0.82 + 0.18 * sin(ang * 1.5));
       }`;
-    const PARTICLE_VS = `attribute vec2 aHeart; attribute vec2 aPos; attribute vec3 aCol; attribute vec4 aSeed;
-      uniform vec2 uRes; uniform float uTime; uniform float uMorph; uniform float uDpr; uniform float uScale;
-      varying vec3 vCol; varying float vAlpha;
-      vec3 hueShift(vec3 c, float a) {
-        vec3 k = vec3(0.57735); float cs = cos(a);
-        return c * cs + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cs);
+    const PARTICLE_FS = `precision mediump float; varying vec3 vCol; varying float vAlpha;
+      void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.48) discard; float a = smoothstep(0.48, 0.16, d) * vAlpha; gl_FragColor = vec4(vCol * a, a); }`;
+    function setupShaders() {
+      const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, PARTICLE_VS); gl.compileShader(vs);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, PARTICLE_FS); gl.compileShader(fs);
+      pProg = gl.createProgram(); gl.attachShader(pProg, vs); gl.attachShader(pProg, fs); gl.linkProgram(pProg);
+      bHeart = gl.createBuffer(); bPos = gl.createBuffer(); bCol = gl.createBuffer(); bSeed = gl.createBuffer(); gl.enable(gl.BLEND);
+    }
+    function buildLoveWords(data) {
+      words = []; const target = W < 768 ? 48 : 84;
+      const palette = ['255, 195, 225', '245, 130, 185', '235, 238, 255', '255, 175, 215'];
+      for (let tries = 0; words.length < target && tries < 4500; tries++) {
+        const x = 24 + Math.random() * (W - 48), y = 24 + Math.random() * (H - 48), idx = ((y | 0) * W + (x | 0)) * 4;
+        if (data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11 > 18) continue;
+        if (words.some(w => (w.x - x) ** 2 + (w.y - y) ** 2 < (W < 768 ? 2500 : 4200))) continue;
+        const dist = Math.hypot(x - topPt.x, y - topPt.y);
+        words.push({
+          x, y, cx: (topPt.x + x) * 0.5 + (Math.random() - 0.5) * 140, cy: Math.min(topPt.y, y) - 40 - Math.random() * 90,
+          delay: (dist / Math.max(W, H)) * 55 + Math.random() * 25, prog: 0,
+          size: W < 768 ? (10 + Math.random() * 7) : (12 + Math.random() * 11),
+          ph: Math.random() * 6.2831, sp: 0.015 + Math.random() * 0.02,
+          driftX: (Math.random() - 0.5) * 0.11, driftY: -0.05 - Math.random() * 0.10,
+          maxA: 0.28 + Math.random() * 0.42, col: palette[(Math.random() * 4) | 0],
+          italic: Math.random() < 0.65, lang: (Math.random() * LANGS.length) | 0, nextSwitch: 160 + ((Math.random() * 240) | 0), switchAnim: 0
+        });
       }
-      void main() {
-        float ang = aSeed.x + uTime * aSeed.y;
-        float depth = sin(ang * 0.7 + aPos.y * 0.015), amp = aSeed.z * uScale;
-        float beat = 1.0 + 0.055 * sin(uTime * 0.085) * (1.0 - uMorph);
-        vec2 hCenter = uRes * 0.5;
-        vec2 hPos = hCenter + (aHeart - hCenter) * beat + vec2(cos(ang * 1.3), sin(ang * 1.1)) * (1.4 * uScale * (1.0 - uMorph));
-        float sway = sin(uTime * 0.013) * 4.5 * uScale * (1.0 - aPos.y / uRes.y) * uMorph;
-        vec2 curl = vec2(sin(aPos.y * 0.018 + uTime * 0.02), cos(aPos.x * 0.018 - uTime * 0.02)) * amp * uMorph;
-        vec2 fPos = aPos + vec2(cos(ang), sin(ang * 0.86)) * (amp * 0.65) + curl + vec2(sway, 0.0);
-        float delay = (aSeed.x / 6.2831) * 0.30;
-        float m = smoothstep(delay, min(1.0, delay + 0.70), uMorph);
-        float ease = m * m * (3.0 - 2.0 * m);
-        float swirl = sin(ease * 3.14159);
-        vec2 dir = vec2(cos(aSeed.x + ease * 2.4), sin(aSeed.x + ease * 2.4));
-        vec2 p = mix(hPos, fPos, ease) + dir * (swirl * 62.0 * uScale);
-        vec2 ndc = (p / uRes) * 2.0 - 1.0; gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
-        float lum = aSeed.w;
-        gl_PointSize = max(1.55 * uDpr, mix(1.75, 2.75, lum) * (1.0 + depth * 0.18 + swirl * 0.35) * uScale * uDpr);
-        vec3 hCol = mix(vec3(0.90, 0.14, 0.45), vec3(1.0, 0.72, 0.88), lum);
-        vec3 fCol = clamp(aCol * mix(0.76, 1.32, pow(lum, 1.25)) * (0.92 + 0.14 * depth), 0.0, 1.0);
-        vec3 baseCol = mix(hCol, fCol, ease);
-        float wave = sin(aPos.y * 0.012 - uTime * 0.045 + aSeed.x) * 0.22 * uMorph + swirl * 1.45;
-        vCol = clamp(hueShift(baseCol, wave) + vec3(0.18, 0.14, 0.24) * swirl, 0.0, 1.0);
-        vAlpha = 0.94 * (0.80 + 0.20 * sin(ang * 1.5));
-      }`;
+    }
     function init() {
       cancelAnimationFrame(raf); dpr = Math.min(window.devicePixelRatio || 1, 2); W = window.innerWidth; H = window.innerHeight;
       rc.width = tc.width = glc.width = W * dpr; rc.height = tc.height = glc.height = H * dpr;
@@ -114,7 +114,7 @@
       buildLoveWords(data);
       const MAX_P = Math.max(265000, (420000 * Math.min(1, (W * H) / (1050 * 780))) | 0);
       const heart = new Float32Array(MAX_P * 2), pos = new Float32Array(MAX_P * 2), col = new Float32Array(MAX_P * 3), seed = new Float32Array(MAX_P * 4);
-      const hR = Math.min(W, H) * (W < 768 ? 0.021 : 0.015);
+      const hR = Math.min(W, H) * (W < 768 ? 0.022 : 0.016);
       pCount = 0; rays = []; t = 0;
       for (let i = 0; i < 2500000 && pCount < MAX_P; i++) {
         const x = Math.random() * W, y = Math.random() * H, idx = ((y | 0) * W + (x | 0)) * 4;
@@ -137,8 +137,7 @@
       loop();
     }
     function drawRays(reveal) {
-      rctx.fillStyle = '#020204'; rctx.fillRect(0, 0, W, H);
-      if (reveal <= 0) return;
+      rctx.fillStyle = '#020204'; rctx.fillRect(0, 0, W, H); if (reveal <= 0) return;
       rctx.globalCompositeOperation = 'lighter'; rctx.lineWidth = 0.65;
       for (const ry of rays) {
         for (const dir of [1, -1]) {
@@ -157,22 +156,17 @@
         if (w.prog < 1) {
           w.prog = Math.min(1, lt / 58);
           const u = w.prog, iu = 1 - u;
-          const sx = iu * iu * topPt.x + 2 * iu * u * w.cx + u * u * w.x;
-          const sy = iu * iu * topPt.y + 2 * iu * u * w.cy + u * u * w.y;
+          const sx = iu * iu * topPt.x + 2 * iu * u * w.cx + u * u * w.x, sy = iu * iu * topPt.y + 2 * iu * u * w.cy + u * u * w.y;
           tctx.fillStyle = `rgba(${w.col}, ${(0.85 * Math.sin(u * 3.14)).toFixed(3)})`;
-          tctx.beginPath(); tctx.arc(sx, sy, 2.2, 0, 6.2831); tctx.fill();
-          continue;
+          tctx.beginPath(); tctx.arc(sx, sy, 2.2, 0, 6.2831); tctx.fill(); continue;
         }
         w.x += w.driftX; w.y += w.driftY;
         if (w.y < -20) w.y = H + 20; if (w.x < -40) w.x = W + 40; if (w.x > W + 40) w.x = -40;
-        w.nextSwitch--;
-        if (w.nextSwitch <= 0 && w.switchAnim === 0) w.switchAnim = 36;
+        w.nextSwitch--; if (w.nextSwitch <= 0 && w.switchAnim === 0) w.switchAnim = 36;
         let swScale = 1, swAlpha = 1;
         if (w.switchAnim > 0) {
-          w.switchAnim--;
-          const p = 1 - w.switchAnim / 36;
-          swAlpha = Math.abs(Math.cos(p * 3.14159));
-          swScale = 1 + 0.14 * Math.sin(p * 3.14159);
+          w.switchAnim--; const p = 1 - w.switchAnim / 36;
+          swAlpha = Math.abs(Math.cos(p * 3.14159)); swScale = 1 + 0.14 * Math.sin(p * 3.14159);
           if (w.switchAnim === 18) { w.lang = (w.lang + 1) % LANGS.length; w.nextSwitch = 180 + ((Math.random() * 260) | 0); }
         }
         const a = w.maxA * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * swAlpha;
@@ -206,11 +200,10 @@
       bind('aHeart', bHeart, 2); bind('aPos', bPos, 2); bind('aCol', bCol, 3); bind('aSeed', bSeed, 4);
       gl.uniform2f(gl.getUniformLocation(pProg, 'uRes'), W, H); gl.uniform1f(gl.getUniformLocation(pProg, 'uTime'), t);
       gl.uniform1f(gl.getUniformLocation(pProg, 'uMorph'), morph); gl.uniform1f(gl.getUniformLocation(pProg, 'uDpr'), dpr); gl.uniform1f(gl.getUniformLocation(pProg, 'uScale'), scale);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.POINTS, 0, pCount);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.POINTS, 0, pCount);
       raf = requestAnimationFrame(loop);
     }
     window.addEventListener('resize', () => { if (img.complete) init(); });
   </script>
 </body>
 </html>
-
