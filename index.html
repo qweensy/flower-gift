@@ -99,7 +99,7 @@
         seed[pCount * 4 + 2] = 0.75 + Math.random() * 1.65; seed[pCount * 4 + 3] = l / 255; pCount++;
         if (l > 115 && lCount < MAX_L && Math.random() < 0.008) {
           const len = (140 + Math.random() * 340) * Math.max(0.55, Math.min(1, W / 1000));
-          const dir = Math.random() < 0.5 ? 1 : -1; lPos[lCount * 4] = x; lPos[lCount * 4 + 1] = y; lPos[lCount * 4 + 2] = x + len * dir; lPos[lCount * 4 + 3] = y - len * 0.024;
+          const dir = Math.random() < 0.5 ? 1 : -1; lPos[lCount * 4] = x; lPos[lCount * 4 + 1] = y; lPos[lCount * 4 + 2] = x + len * dir; lPos[lCount * 4 + 3] = y;
           lAlpha[lCount * 2] = 0.04 + Math.random() * 0.085; lAlpha[lCount * 2 + 1] = 0.0; lCount++;
         }
       }
@@ -144,4 +144,5 @@
   </script>
 </body>
 </html>
+
 
