@@ -1,0 +1,100 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Flowers For You</title>
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #050507; font-family: 'Courier New', monospace; }
+    canvas { display: block; position: fixed; inset: 0; }
+    .msg {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center;
+      pointer-events: none; z-index: 10; padding: 24px;
+    }
+    .msg h1 {
+      color: #ffffff; font-size: clamp(1.35rem, 4.8vw, 2.3rem); font-weight: 700;
+      line-height: 1.35; text-shadow: 0 0 18px rgba(0,0,0,0.95), 0 2px 12px rgba(0,0,0,0.9);
+      opacity: 0; transform: scale(0.96); transition: opacity 1.6s ease, transform 1.6s ease;
+    }
+    .msg h1.show { opacity: 1; transform: scale(1); }
+  </style>
+</head>
+<body>
+  <div class="msg"><h1 id="title">Who needs flowers ?<br>If u can code them!</h1></div>
+  <script>
+    let threads = [], sparkles = [], flowers = [], frameTick = 0;
+
+    function setup() {
+      pixelDensity(min(window.devicePixelRatio || 1, 2));
+      createCanvas(windowWidth, windowHeight);
+      background(5, 5, 7);
+      setTimeout(() => document.getElementById('title').classList.add('show'), 450);
+      initGarden();
+    }
+
+    function initGarden() {
+      threads = []; sparkles = []; frameTick = 0;
+      let s = min(width, height);
+      flowers = [
+        { x: width * 0.62, y: height * 0.25, r: s * 0.27, rot: 0.25 },
+        { x: width * 0.34, y: height * 0.44, r: s * 0.25, rot: -0.35 },
+        { x: width * 0.56, y: height * 0.68, r: s * 0.26, rot: 0.55 }
+      ];
+      for (let f of flowers) {
+        for (let p = 0; p < 6; p++) {
+          let ang = f.rot + (TWO_PI / 6) * p;
+          for (let i = 0; i < 190; i++) {
+            threads.push({ f, ang, u: random(0.06, 1), v: random(-1, 1), seed: random(999) });
+          }
+        }
+      }
+    }
+    function draw() {
+      frameTick++;
+      if (frameTick < 28) {
+        fill(160, 175, 195, 22); noStroke(); textSize(11);
+        text(Math.random().toString(36).substring(2, 14), random(width), random(height));
+      }
+      if (frameTick > 260) return;
+
+      blendMode(ADD);
+      for (let t of threads) {
+        let len = t.f.r * t.u;
+        let w = sin(t.u * PI) * t.f.r * 0.26 * t.v;
+        let curve = sin(t.u * 3.2 + t.seed) * 6 * (1 - frameTick / 260);
+        let lx = len, ly = w + curve;
+        let px = t.f.x + cos(t.ang) * lx - sin(t.ang) * ly;
+        let py = t.f.y + sin(t.ang) * lx + cos(t.ang) * ly;
+
+        let edge = abs(t.v);
+        if (edge > 0.86) stroke(255, 235, 248, 22);
+        else if (t.u < 0.34) stroke(215, 230, 65, 26);
+        else stroke(235, 25, 105, 24);
+
+        strokeWeight(map(frameTick, 0, 260, 2.2, 0.65));
+        let a = t.ang + (noise(px * 0.015, py * 0.015) - 0.5) * 1.1;
+        line(px, py, px + cos(a) * 11, py + sin(a) * 11);
+      }
+      if (frameTick % 2 === 0 && frameTick < 220) {
+        for (let f of flowers) {
+          for (let k = 0; k < 5; k++) {
+            let a = random(TWO_PI), d = random(f.r * 0.08, f.r * 0.38);
+            stroke(95, 18, 45, 55); strokeWeight(1.8);
+            point(f.x + cos(a) * d, f.y + sin(a) * d);
+          }
+          let sa = random(TWO_PI), sd = random(f.r * 0.12, f.r * 0.32);
+          stroke(255, 245, 180, 90); strokeWeight(2.5);
+          line(f.x, f.y, f.x + cos(sa) * sd, f.y + sin(sa) * sd);
+        }
+      }
+      blendMode(BLEND);
+    }
+
+    function windowResized() { resizeCanvas(windowWidth, windowHeight); background(5, 5, 7); initGarden(); }
+    function mousePressed() { background(5, 5, 7); initGarden(); }
+  </script>
+</body>
+</html>
