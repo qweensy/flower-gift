@@ -24,7 +24,7 @@
     const glc = document.getElementById('gl'), hint = document.getElementById('hint');
     const gl = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false });
     const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
-    let W, H, dpr, pCount = 0, t = 0, morphT = 0, sporeT = 0, lastTs = 0, started = false, raf, words = [], rays = [], topPt = { x: 0, y: 0 };
+    let W, H, dpr, pCount = 0, t = 0, morphT = 0, sporeT = 0, lastTs = 0, started = false, raf, words = [], rays = [], flowerData = null, topPt = { x: 0, y: 0 };
     let pProg, bHeart, bPos, bCol, bSeed;
     const LANGS = ['I Love You', 'Я тебе кохаю', 'Ich liebe dich', "Je t'aime", 'Ti amo', 'Te amo', 'Я тебя люблю'];
     const img = new Image(); img.src = './lily.png'; img.onload = () => { setupShaders(); init(); };
@@ -89,6 +89,20 @@
       }
       return pts;
     }
+    function findFreeSpot(wItem) {
+      const isMob = W < 768, padX = wItem.hw + 10, padY = wItem.hh + 14;
+      if (flowerData && W > padX * 2 && H > padY * 2) {
+        for (let k = 0; k < 140; k++) {
+          const nx = padX + Math.random() * (W - padX * 2), ny = padY + Math.random() * (H - padY * 2);
+          if (Math.hypot(nx - wItem.x, ny - wItem.y) < (isMob ? 55 : 95)) continue;
+          const idx = ((ny | 0) * W + (nx | 0)) * 4;
+          if (flowerData[idx] * 0.3 + flowerData[idx + 1] * 0.59 + flowerData[idx + 2] * 0.11 > 18) continue;
+          if (words.some(o => o !== wItem && Math.abs((o.nx ?? o.x) - nx) < (o.hw + wItem.hw) && Math.abs((o.ny ?? o.y) - ny) < (o.hh + wItem.hh))) continue;
+          return { nx, ny };
+        }
+      }
+      return { nx: wItem.x, ny: wItem.y };
+    }
     function buildMorphSeeds(fromPts, toPts) {
       const n = Math.max(fromPts.length, toPts.length), out = [];
       for (let i = 0; i < n; i++) {
@@ -150,7 +164,7 @@
       off.width = W; off.height = H; octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
       const sc = Math.min(W / img.width, H / img.height) * 0.96, iw = img.width * sc, ih = img.height * sc;
       octx.save(); octx.translate(W, 0); octx.scale(-1, 1); octx.drawImage(img, (W - iw) * 0.5, (H - ih) * 0.5, iw, ih); octx.restore();
-      const data = octx.getImageData(0, 0, W, H).data;
+      const data = octx.getImageData(0, 0, W, H).data; flowerData = data;
       topPt = { x: W * 0.5, y: H * 0.25 }; buildLoveWords(data);
       const MAX_P = W < 768 ? 155000 : Math.max(240000, (340000 * Math.min(1, (W * H) / (1050 * 780))) | 0);
       const heart = new Float32Array(MAX_P * 2), pos = new Float32Array(MAX_P * 2), col = new Float32Array(MAX_P * 3), seed = new Float32Array(MAX_P * 4);
@@ -214,9 +228,13 @@
           w.nextSwitch -= dt;
           if (w.nextSwitch <= 0 && w.switchAnim === 0) {
             const nextLang = (w.lang + 1) % LANGS.length;
+            const spot = findFreeSpot(w);
+            w.nx = spot.nx; w.ny = spot.ny;
+            w.arcX = (w.x + w.nx) * 0.5 + (Math.random() - 0.5) * 70;
+            w.arcY = Math.min(w.y, w.ny) - 24 - Math.random() * 45;
             w.morphSeeds = buildMorphSeeds(w.langPts[w.lang], w.langPts[nextLang]);
             w.nextLang = nextLang;
-            w.switchAnim = 56;
+            w.switchAnim = 82;
           }
         }
         const baseA = w.maxA * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * formFade;
@@ -224,20 +242,25 @@
 
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
-          const p = 1 - w.switchAnim / 56;
+          const p = 1 - w.switchAnim / 82;
           const swirl = Math.sin(p * 3.14159);
-          tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.45).toFixed(3)})`;
+          tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.5).toFixed(3)})`;
           for (const s of w.morphSeeds) {
             const u = Math.max(0, Math.min(1, (p - s.lag) / (1 - s.lag)));
-            const e = u * u * (3 - 2 * u);
-            const px = w.x + s.ax + (s.bx - s.ax) * e + s.jx * swirl;
-            const py = w.y + s.ay + (s.by - s.ay) * e + s.jy * swirl;
-            tctx.fillRect(px, py, 1.45, 1.45);
+            const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+            const ie = 1 - e;
+            const sx = w.x + s.ax, sy = w.y + s.ay;
+            const ex = w.nx + s.bx, ey = w.ny + s.by;
+            const cx = w.arcX + (s.ax + s.bx) * 0.5, cy = w.arcY + (s.ay + s.by) * 0.5;
+            const px = ie * ie * sx + 2 * ie * e * cx + e * e * ex + s.jx * swirl;
+            const py = ie * ie * sy + 2 * ie * e * cy + e * e * ey + s.jy * swirl;
+            tctx.fillRect(px, py, 1.5, 1.5);
           }
           if (w.switchAnim === 0) {
+            w.x = w.nx; w.y = w.ny;
             w.lang = w.nextLang;
             w.morphSeeds = null;
-            w.nextSwitch = 180 + ((Math.random() * 280) | 0);
+            w.nextSwitch = 190 + ((Math.random() * 280) | 0);
           }
           continue;
         }
@@ -273,6 +296,7 @@
   </script>
 </body>
 </html>
+
 
 
 
