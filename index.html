@@ -8,94 +8,139 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #020204; }
     canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
+    #gl { z-index: 1; }
+    #txt { z-index: 2; pointer-events: none; }
   </style>
 </head>
 <body>
-  <canvas id="c"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="txt"></canvas>
   <script>
-    const c = document.getElementById('c'), ctx = c.getContext('2d');
-    const bg = document.createElement('canvas'), bctx = bg.getContext('2d');
-    const fg = document.createElement('canvas'), fctx = fg.getContext('2d');
+    const glc = document.getElementById('gl');
+    const gl = glc.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+    const tc = document.getElementById('txt'), tctx = tc.getContext('2d');
     const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
-    let W, H, dpr, data, pts = [], streaks = [], t = 0, raf;
-    const img = new Image();
-    img.src = './lily.png';
-    img.onload = () => init();
-
-    function lumAt(x, y) {
-      const ix = x | 0, iy = y | 0;
-      if (ix < 0 || iy < 0 || ix >= W || iy >= H) return 0;
-      const i = (iy * W + ix) * 4;
-      return data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+    let W, H, dpr, pCount = 0, lCount = 0, t = 0, raf, words = [];
+    let pProg, lProg, bPos, bCol, bSeed, bLinePos, bLineAlpha;
+    const img = new Image(); img.src = './lily.png';
+    img.onload = () => { setupShaders(); init(); };
+    const LINE_VS = `attribute vec2 aPos; attribute float aAlpha; uniform vec2 uRes; uniform float uReveal; varying float vAlpha;
+      void main() { vec2 ndc = (aPos / uRes) * 2.0 - 1.0; gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0); vAlpha = aAlpha * smoothstep(0.0, 0.85, uReveal); }`;
+    const LINE_FS = `precision mediump float; varying float vAlpha; void main() { gl_FragColor = vec4(0.90, 0.93, 1.0, vAlpha); }`;
+    const PARTICLE_VS = `attribute vec2 aPos; attribute vec3 aCol; attribute vec4 aSeed;
+      uniform vec2 uRes; uniform float uTime; uniform float uReveal; uniform float uDpr; uniform float uScale;
+      varying vec3 vCol; varying float vAlpha;
+      void main() {
+        float ang = aSeed.x + uTime * aSeed.y;
+        float depth = sin(ang * 0.7 + aPos.y * 0.015);
+        float amp = aSeed.z * uScale;
+        float sway = sin(uTime * 0.013) * 4.5 * uScale * (1.0 - aPos.y / uRes.y);
+        vec2 curl = vec2(sin(aPos.y * 0.018 + uTime * 0.02), cos(aPos.x * 0.018 - uTime * 0.02)) * amp;
+        vec2 p = aPos + vec2(cos(ang), sin(ang * 0.86)) * (amp * 0.65) + curl + vec2(sway, 0.0);
+        gl_Position = vec4((p / uRes) * 2.0 - 1.0, 0.0, 1.0) * vec4(1.0, -1.0, 1.0, 1.0);
+        float lum = aSeed.w;
+        gl_PointSize = max(1.55 * uDpr, mix(1.75, 2.65, lum) * (1.0 + depth * 0.18) * uScale * uDpr);
+        float show = smoothstep(aSeed.x / 6.2831, (aSeed.x / 6.2831) + 0.15, uReveal);
+        vCol = clamp(aCol * mix(0.76, 1.32, pow(lum, 1.25)) * (0.92 + 0.14 * depth), 0.0, 1.0);
+        vAlpha = show * 0.94 * (0.80 + 0.20 * sin(ang * 1.5));
+      }`;
+    const PARTICLE_FS = `precision mediump float; varying vec3 vCol; varying float vAlpha;
+      void main() { float d = length(gl_PointCoord - 0.5); if (d > 0.48) discard; gl_FragColor = vec4(vCol, smoothstep(0.48, 0.16, d) * vAlpha); }`;
+    function compile(vsSrc, fsSrc) {
+      const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, vsSrc); gl.compileShader(vs);
+      const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, fsSrc); gl.compileShader(fs);
+      const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, fs); gl.linkProgram(pr); return pr;
     }
-
+    function setupShaders() {
+      lProg = compile(LINE_VS, LINE_FS); pProg = compile(PARTICLE_VS, PARTICLE_FS);
+      bLinePos = gl.createBuffer(); bLineAlpha = gl.createBuffer();
+      bPos = gl.createBuffer(); bCol = gl.createBuffer(); bSeed = gl.createBuffer();
+      gl.enable(gl.BLEND);
+    }
+    function buildLoveWords(data) {
+      words = [];
+      const target = W < 768 ? 55 : 95;
+      const palette = ['255, 195, 225', '245, 130, 185', '235, 238, 255', '255, 165, 205'];
+      for (let tries = 0; words.length < target && tries < 4000; tries++) {
+        const x = 18 + Math.random() * (W - 36), y = 20 + Math.random() * (H - 40);
+        const idx = ((y | 0) * W + (x | 0)) * 4;
+        if (data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11 > 18) continue;
+        if (words.some(w => (w.x - x) ** 2 + (w.y - y) ** 2 < (W < 768 ? 2200 : 3800))) continue;
+        words.push({
+          x, y, size: W < 768 ? (10 + Math.random() * 8) : (12 + Math.random() * 12),
+          rot: (Math.random() - 0.5) * 0.32, ph: Math.random() * 6.2831, sp: 0.012 + Math.random() * 0.022,
+          driftX: (Math.random() - 0.5) * 0.14, driftY: -0.06 - Math.random() * 0.12,
+          maxA: 0.16 + Math.random() * 0.34, col: palette[(Math.random() * 4) | 0], italic: Math.random() < 0.65
+        });
+      }
+    }
     function init() {
       cancelAnimationFrame(raf);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth; H = window.innerHeight;
-      c.width = W * dpr; c.height = H * dpr;
-      bg.width = W * dpr; bg.height = H * dpr;
-      fg.width = W * dpr; fg.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      bctx.fillStyle = '#020204'; bctx.fillRect(0, 0, W, H);
-      fctx.clearRect(0, 0, W, H);
-      off.width = W; off.height = H;
-      octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
-      const sc = Math.min(W / img.width, H / img.height) * 0.96;
-      octx.drawImage(img, (W - img.width * sc) * 0.5, (H - img.height * sc) * 0.5, img.width * sc, img.height * sc);
-      data = octx.getImageData(0, 0, W, H).data;
-      pts = []; streaks = []; t = 0;
-
-      for (let i = 0; i < 700000; i++) {
-        const x = (Math.random() * W) | 0, y = (Math.random() * H) | 0, idx = (y * W + x) * 4;
+      glc.width = tc.width = W * dpr; glc.height = tc.height = H * dpr;
+      tctx.setTransform(dpr, 0, 0, dpr, 0, 0); gl.viewport(0, 0, glc.width, glc.height);
+      off.width = W; off.height = H; octx.fillStyle = '#000'; octx.fillRect(0, 0, W, H);
+      const sc = Math.min(W / img.width, H / img.height) * 0.96, iw = img.width * sc, ih = img.height * sc;
+      octx.save(); octx.translate(W, 0); octx.scale(-1, 1); octx.drawImage(img, (W - iw) * 0.5, (H - ih) * 0.5, iw, ih); octx.restore();
+      const data = octx.getImageData(0, 0, W, H).data;
+      buildLoveWords(data);
+      const MAX_P = Math.max(265000, (420000 * Math.min(1, (W * H) / (1050 * 780))) | 0), MAX_L = 1500;
+      const pos = new Float32Array(MAX_P * 2), col = new Float32Array(MAX_P * 3), seed = new Float32Array(MAX_P * 4);
+      const lPos = new Float32Array(MAX_L * 4), lAlpha = new Float32Array(MAX_L * 2);
+      pCount = 0; lCount = 0; t = 0;
+      for (let i = 0; i < 2500000 && pCount < MAX_P; i++) {
+        const x = Math.random() * W, y = Math.random() * H, idx = ((y | 0) * W + (x | 0)) * 4;
         const r = data[idx], g = data[idx + 1], b = data[idx + 2], l = r * 0.3 + g * 0.59 + b * 0.11;
-        if (l < 15) continue;
-        const gx = lumAt(x + 2, y) - lumAt(x - 2, y), gy = lumAt(x, y + 2) - lumAt(x, y - 2);
-        const edge = Math.hypot(gx, gy) > 22 && (lumAt(x - 4, y) < 18 || lumAt(x + 4, y) < 18);
-        pts.push({ x, y, r, g, b, l, edge, ang: Math.atan2(gy, gx) + Math.PI * 0.5 });
-        if ((edge || l > 125) && Math.random() < 0.04) {
-          streaks.push({ x, y, len: 120 + Math.random() * 350, al: 0.025 + Math.random() * 0.05 });
+        if (l < 22 || Math.random() > (l / 255) * 0.76 + 0.32) continue;
+        pos[pCount * 2] = x; pos[pCount * 2 + 1] = y;
+        col[pCount * 3] = Math.min(1, (r / 255) * 1.24); col[pCount * 3 + 1] = Math.min(1, (g / 255) * 0.94); col[pCount * 3 + 2] = Math.min(1, (b / 255) * 1.14);
+        seed[pCount * 4] = Math.random() * 6.2831; seed[pCount * 4 + 1] = 0.015 + Math.random() * 0.025;
+        seed[pCount * 4 + 2] = 0.75 + Math.random() * 1.65; seed[pCount * 4 + 3] = l / 255; pCount++;
+        if (l > 115 && lCount < MAX_L && Math.random() < 0.008) {
+          const len = (140 + Math.random() * 340) * Math.max(0.55, Math.min(1, W / 1000));
+          lPos[lCount * 4] = x; lPos[lCount * 4 + 1] = y; lPos[lCount * 4 + 2] = x + len; lPos[lCount * 4 + 3] = y - len * 0.024;
+          lAlpha[lCount * 2] = 0.04 + Math.random() * 0.085; lAlpha[lCount * 2 + 1] = 0.0; lCount++;
         }
       }
+      gl.bindBuffer(gl.ARRAY_BUFFER, bLinePos); gl.bufferData(gl.ARRAY_BUFFER, lPos.subarray(0, lCount * 4), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bLineAlpha); gl.bufferData(gl.ARRAY_BUFFER, lAlpha.subarray(0, lCount * 2), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bPos); gl.bufferData(gl.ARRAY_BUFFER, pos.subarray(0, pCount * 2), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bCol); gl.bufferData(gl.ARRAY_BUFFER, col.subarray(0, pCount * 3), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bSeed); gl.bufferData(gl.ARRAY_BUFFER, seed.subarray(0, pCount * 4), gl.STATIC_DRAW);
       loop();
     }
-
-    function loop() {
-      t++;
-      if (t <= 220) {
-        bctx.globalCompositeOperation = 'lighter';
-        for (let k = 0; k < 26; k++) {
-          const s = streaks[(Math.random() * streaks.length) | 0];
-          if (!s) continue;
-          bctx.strokeStyle = `rgba(235, 240, 255, ${s.al})`; bctx.lineWidth = 0.6;
-          bctx.beginPath(); bctx.moveTo(s.x, s.y);
-          bctx.lineTo(s.x + s.len, s.y - s.len * 0.025); bctx.stroke();
-        }
-        bctx.globalCompositeOperation = 'source-over';
-
-        for (let i = 0; i < 6000; i++) {
-          const p = pts[(Math.random() * pts.length) | 0];
-          if (!p) continue;
-          const len = p.edge ? (5 + Math.random() * 8) : (1.6 + Math.random() * 2.8);
-          const a = p.ang + (Math.random() - 0.5) * 0.28;
-          fctx.strokeStyle = p.edge
-            ? 'rgba(255, 226, 242, 0.24)'
-            : `rgba(${(p.r * 0.95) | 0}, ${(p.g * 0.58) | 0}, ${(p.b * 0.76) | 0}, 0.24)`;
-          fctx.lineWidth = p.edge ? 0.65 : 0.8;
-          fctx.beginPath(); fctx.moveTo(p.x, p.y);
-          fctx.lineTo(p.x + Math.cos(a) * len, p.y + Math.sin(a) * len); fctx.stroke();
-        }
-
-        ctx.drawImage(bg, 0, 0, W, H);
-        ctx.drawImage(fg, 0, 0, W, H);
-        raf = requestAnimationFrame(loop);
+    function drawWords(reveal) {
+      tctx.clearRect(0, 0, W, H);
+      const fadeIn = Math.min(1, Math.max(0, (t - 25) / 90));
+      if (fadeIn <= 0) return;
+      tctx.textAlign = 'center'; tctx.textBaseline = 'middle';
+      for (const w of words) {
+        w.x += w.driftX; w.y += w.driftY;
+        if (w.y < -20) w.y = H + 20; if (w.x < -40) w.x = W + 40; if (w.x > W + 40) w.x = -40;
+        const a = w.maxA * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * fadeIn * Math.min(1, reveal);
+        if (a < 0.01) continue;
+        tctx.save(); tctx.translate(w.x, w.y); tctx.rotate(w.rot);
+        tctx.font = `${w.italic ? 'italic ' : ''}300 ${w.size.toFixed(1)}px Georgia, serif`;
+        tctx.shadowColor = `rgba(${w.col}, ${(a * 0.9).toFixed(3)})`; tctx.shadowBlur = 10;
+        tctx.fillStyle = `rgba(${w.col}, ${a.toFixed(3)})`; tctx.fillText('I Love You', 0, 0); tctx.restore();
       }
     }
+    function loop() {
+      t++; const reveal = Math.min(1.2, t / 85), scale = Math.max(0.58, Math.min(1.0, Math.min(W, H) / 720));
+      gl.clearColor(0.008, 0.008, 0.016, 1.0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.useProgram(lProg); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      const bind = (pr, name, buf, sz) => { const loc = gl.getAttribLocation(pr, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0); };
+      bind(lProg, 'aPos', bLinePos, 2); bind(lProg, 'aAlpha', bLineAlpha, 1);
+      gl.uniform2f(gl.getUniformLocation(lProg, 'uRes'), W, H); gl.uniform1f(gl.getUniformLocation(lProg, 'uReveal'), reveal);
+      gl.drawArrays(gl.LINES, 0, lCount * 2);
+      gl.useProgram(pProg); bind(pProg, 'aPos', bPos, 2); bind(pProg, 'aCol', bCol, 3); bind(pProg, 'aSeed', bSeed, 4);
+      gl.uniform2f(gl.getUniformLocation(pProg, 'uRes'), W, H); gl.uniform1f(gl.getUniformLocation(pProg, 'uTime'), t);
+      gl.uniform1f(gl.getUniformLocation(pProg, 'uReveal'), reveal); gl.uniform1f(gl.getUniformLocation(pProg, 'uDpr'), dpr); gl.uniform1f(gl.getUniformLocation(pProg, 'uScale'), scale);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.POINTS, 0, pCount);
+      drawWords(reveal); raf = requestAnimationFrame(loop);
+    }
     window.addEventListener('resize', () => { if (img.complete) init(); });
-    window.addEventListener('pointerdown', () => { if (img.complete) init(); });
   </script>
 </body>
 </html>
-
