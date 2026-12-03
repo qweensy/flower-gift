@@ -90,18 +90,28 @@
       return pts;
     }
     function findFreeSpot(wItem) {
-      const isMob = W < 768, padX = wItem.hw + 10, padY = wItem.hh + 14;
+      const isMob = W < 768;
+      const hw = isMob ? wItem.hw * 0.84 : wItem.hw;
+      const hh = isMob ? wItem.hh * 0.82 : wItem.hh;
+      const padX = hw + (isMob ? 6 : 10), padY = hh + (isMob ? 10 : 14);
+      const minJump = isMob ? 42 : 95;
       if (flowerData && W > padX * 2 && H > padY * 2) {
-        for (let k = 0; k < 140; k++) {
-          const nx = padX + Math.random() * (W - padX * 2), ny = padY + Math.random() * (H - padY * 2);
-          if (Math.hypot(nx - wItem.x, ny - wItem.y) < (isMob ? 55 : 95)) continue;
-          const idx = ((ny | 0) * W + (nx | 0)) * 4;
-          if (flowerData[idx] * 0.3 + flowerData[idx + 1] * 0.59 + flowerData[idx + 2] * 0.11 > 18) continue;
-          if (words.some(o => o !== wItem && Math.abs((o.nx ?? o.x) - nx) < (o.hw + wItem.hw) && Math.abs((o.ny ?? o.y) - ny) < (o.hh + wItem.hh))) continue;
-          return { nx, ny };
+        for (let pass = 0; pass < 2; pass++) {
+          const distReq = pass === 0 ? minJump : (isMob ? 26 : 55);
+          for (let k = 0; k < 260; k++) {
+            const nx = padX + Math.random() * (W - padX * 2);
+            const ny = padY + Math.random() * (H - padY * 2);
+            if (Math.hypot(nx - wItem.x, ny - wItem.y) < distReq) continue;
+            const idx = ((ny | 0) * W + (nx | 0)) * 4;
+            if (flowerData[idx] * 0.3 + flowerData[idx + 1] * 0.59 + flowerData[idx + 2] * 0.11 > 22) continue;
+            if (words.some(o => o !== wItem && Math.abs((o.nx ?? o.x) - nx) < (o.hw * 0.85 + hw) && Math.abs((o.ny ?? o.y) - ny) < (o.hh * 0.85 + hh))) continue;
+            return { nx, ny };
+          }
         }
       }
-      return { nx: wItem.x, ny: wItem.y };
+      const altX = wItem.x < W * 0.5 ? Math.min(W - padX, wItem.x + (isMob ? 48 : 90)) : Math.max(padX, wItem.x - (isMob ? 48 : 90));
+      const altY = wItem.y < H * 0.5 ? Math.min(H - padY, wItem.y + (isMob ? 44 : 80)) : Math.max(padY, wItem.y - (isMob ? 44 : 80));
+      return { nx: altX, ny: altY };
     }
     function buildMorphSeeds(fromPts, toPts) {
       const n = Math.max(fromPts.length, toPts.length), out = [];
@@ -249,10 +259,10 @@
             const wave = Math.sin(e * 3.14159);
             const sx = w.x + s.ax, sy = w.y + s.ay;
             const ex = w.nx + s.bx, ey = w.ny + s.by;
-            const perp = Math.sin(e * 3.14159 + s.lag * 2.5) * 22 * wave * (w.waveDir || 1);
+            const perp = Math.sin(e * 3.14159 + s.lag * 2.5) * (W < 768 ? 16 : 24) * wave * (w.waveDir || 1);
             const px = sx + (ex - sx) * e + s.jx * 0.45 * wave;
             const py = sy + (ey - sy) * e + perp + s.jy * 0.45 * wave;
-            tctx.fillRect(px, py, 1.45, 1.45);
+            const ps = W < 768 ? 1.6 : 1.45; tctx.fillRect(px, py, ps, ps);
           }
           if (w.switchAnim === 0) {
             w.x = w.nx; w.y = w.ny;
@@ -294,6 +304,7 @@
   </script>
 </body>
 </html>
+
 
 
 
