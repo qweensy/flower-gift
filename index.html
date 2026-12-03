@@ -234,7 +234,7 @@
             w.arcY = Math.min(w.y, w.ny) - 24 - Math.random() * 45;
             w.morphSeeds = buildMorphSeeds(w.langPts[w.lang], w.langPts[nextLang]);
             w.nextLang = nextLang;
-            w.switchAnim = 82;
+            w.switchAnim = 148;
           }
         }
         const baseA = w.maxA * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * formFade;
@@ -242,19 +242,21 @@
 
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
-          const p = 1 - w.switchAnim / 82;
+          const p = 1 - w.switchAnim / 148;
           const swirl = Math.sin(p * 3.14159);
           tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.5).toFixed(3)})`;
           for (const s of w.morphSeeds) {
             const u = Math.max(0, Math.min(1, (p - s.lag) / (1 - s.lag)));
             const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
             const ie = 1 - e;
+            const e = u < 0.5 ? 16 * u * u * u * u * u : 1 - Math.pow(-2 * u + 2, 5) / 2;
+            const wave = Math.sin(e * 3.14159);
             const sx = w.x + s.ax, sy = w.y + s.ay;
             const ex = w.nx + s.bx, ey = w.ny + s.by;
-            const cx = w.arcX + (s.ax + s.bx) * 0.5, cy = w.arcY + (s.ay + s.by) * 0.5;
-            const px = ie * ie * sx + 2 * ie * e * cx + e * e * ex + s.jx * swirl;
-            const py = ie * ie * sy + 2 * ie * e * cy + e * e * ey + s.jy * swirl;
-            tctx.fillRect(px, py, 1.5, 1.5);
+            const perp = Math.sin(e * 6.2831 + s.lag * 8.0) * 14 * wave * (w.waveDir || 1);
+            const px = sx + (ex - sx) * e + s.jx * 0.65 * wave;
+            const py = sy + (ey - sy) * e + perp + s.jy * 0.65 * wave;
+            tctx.fillRect(px, py, 1.45, 1.45);
           }
           if (w.switchAnim === 0) {
             w.x = w.nx; w.y = w.ny;
@@ -296,6 +298,7 @@
   </script>
 </body>
 </html>
+
 
 
 
