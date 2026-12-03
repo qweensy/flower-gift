@@ -28,7 +28,7 @@
     let pProg, bHeart, bPos, bCol, bSeed;
     const LANGS = ['I Love You', 'Я тебе кохаю', 'Ich liebe dich', "Je t'aime", 'Ti amo', 'Te amo', 'Я тебя люблю'];
     const img = new Image(); img.src = './lily.png'; img.onload = () => { setupShaders(); init(); };
-    window.addEventListener('pointerdown', () => { if (!started) { started = true; hint.style.opacity = '0'; } });
+    const trigger = () => { if (!started) { started = true; hint.style.opacity = "0"; } }; document.addEventListener("pointerdown", trigger); document.addEventListener("touchstart", trigger, { passive: true }); document.addEventListener("click", trigger);
     const PARTICLE_VS = `attribute vec2 aHeart; attribute vec2 aPos; attribute vec3 aCol; attribute vec4 aSeed;
       uniform vec2 uRes; uniform float uTime; uniform float uMorph; uniform float uDpr; uniform float uScale;
       varying vec3 vCol; varying float vAlpha;
@@ -51,7 +51,7 @@
         float swirl = sin(ease * 3.14159);
         vec2 dir = vec2(cos(aSeed.x + ease * 2.4), sin(aSeed.x + ease * 2.4));
         vec2 p = mix(hPos, fPos, ease) + dir * (swirl * 62.0 * uScale);
-        gl_Position = vec4((p / uRes) * 2.0 - 1.0, 0.0, 1.0) * vec4(1.0, -1.0, 1.0, 1.0);
+        vec2 ndc = (p / uRes) * 2.0 - 1.0; gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
         float lum = aSeed.w;
         gl_PointSize = max(1.55 * uDpr, mix(1.75, 2.75, lum) * (1.0 + depth * 0.18 + swirl * 0.35) * uScale * uDpr);
         vec3 hCol = mix(vec3(0.90, 0.14, 0.45), vec3(1.0, 0.72, 0.88), lum);
@@ -83,7 +83,7 @@
         float swirl = sin(ease * 3.14159);
         vec2 dir = vec2(cos(aSeed.x + ease * 2.4), sin(aSeed.x + ease * 2.4));
         vec2 p = mix(hPos, fPos, ease) + dir * (swirl * 62.0 * uScale);
-        gl_Position = vec4((p / uRes) * 2.0 - 1.0, 0.0, 1.0) * vec4(1.0, -1.0, 1.0, 1.0);
+        vec2 ndc = (p / uRes) * 2.0 - 1.0; gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
         float lum = aSeed.w;
         gl_PointSize = max(1.55 * uDpr, mix(1.75, 2.75, lum) * (1.0 + depth * 0.18 + swirl * 0.35) * uScale * uDpr);
         vec3 hCol = mix(vec3(0.90, 0.14, 0.45), vec3(1.0, 0.72, 0.88), lum);
@@ -213,3 +213,4 @@
   </script>
 </body>
 </html>
+
