@@ -108,7 +108,7 @@
       for (let i = 0; i < n; i++) {
         const a = fromPts[i % fromPts.length], b = toPts[i % toPts.length];
         const ang = (i * 2.39996) % 6.2831;
-        out.push({ ax: a.dx, ay: a.dy, bx: b.dx, by: b.dy, jx: Math.cos(ang) * 14, jy: Math.sin(ang) * 9, lag: (i % 7) * 0.03 });
+        out.push({ ax: a.dx, ay: a.dy, bx: b.dx, by: b.dy, jx: Math.cos(ang) * 14, jy: Math.sin(ang) * 9, lag: (i % 12) * 0.032 });
       }
       return out;
     }
@@ -233,7 +233,7 @@
             w.waveDir = Math.random() < 0.5 ? 1 : -1;
             w.morphSeeds = buildMorphSeeds(w.langPts[w.lang], w.langPts[nextLang]);
             w.nextLang = nextLang;
-            w.switchAnim = 148;
+            w.switchAnim = 265;
           }
         }
         const baseA = w.maxA * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * formFade;
@@ -241,7 +241,7 @@
 
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
-          const p = 1 - w.switchAnim / 148;
+          const p = 1 - w.switchAnim / 265;
           tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.45).toFixed(3)})`;
           for (const s of w.morphSeeds) {
             const u = Math.max(0, Math.min(1, (p - s.lag) / (1 - s.lag)));
@@ -249,9 +249,9 @@
             const wave = Math.sin(e * 3.14159);
             const sx = w.x + s.ax, sy = w.y + s.ay;
             const ex = w.nx + s.bx, ey = w.ny + s.by;
-            const perp = Math.sin(e * 6.2831 + s.lag * 8.0) * 14 * wave * (w.waveDir || 1);
-            const px = sx + (ex - sx) * e + s.jx * 0.65 * wave;
-            const py = sy + (ey - sy) * e + perp + s.jy * 0.65 * wave;
+            const perp = Math.sin(e * 3.14159 + s.lag * 2.5) * 22 * wave * (w.waveDir || 1);
+            const px = sx + (ex - sx) * e + s.jx * 0.45 * wave;
+            const py = sy + (ey - sy) * e + perp + s.jy * 0.45 * wave;
             tctx.fillRect(px, py, 1.45, 1.45);
           }
           if (w.switchAnim === 0) {
@@ -294,6 +294,7 @@
   </script>
 </body>
 </html>
+
 
 
 
