@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Flowers For You</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #020204; cursor: pointer; }
+    html, body { width: 100%; height: 100dvh; overflow: hidden; background: #020204; cursor: pointer; touch-action: manipulation; }
     canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
     #rays { z-index: 1; } #txt { z-index: 2; } #gl { z-index: 3; }
     #hint { position: fixed; left: 50%; top: 81%; transform: translateX(-50%); z-index: 4; color: rgba(255,195,225,0.85);
@@ -22,7 +22,7 @@
     const rc = document.getElementById('rays'), rctx = rc.getContext('2d');
     const tc = document.getElementById('txt'), tctx = tc.getContext('2d');
     const glc = document.getElementById('gl'), hint = document.getElementById('hint');
-    const gl = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
+    const gl = glc.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false });
     const off = document.createElement('canvas'), octx = off.getContext('2d', { willReadFrequently: true });
     let W, H, dpr, pCount = 0, t = 0, morphT = 0, sporeT = 0, lastTs = 0, started = false, raf, words = [], rays = [], topPt = { x: 0, y: 0 };
     let pProg, bHeart, bPos, bCol, bSeed;
@@ -99,20 +99,31 @@
       return out;
     }
     function buildLoveWords(data) {
-      words = []; const target = W < 768 ? 44 : 78;
+      words = [];
+      const isMob = W < 768;
+      const target = isMob ? 26 : 68;
       const palette = ['255, 195, 225', '245, 130, 185', '235, 238, 255', '255, 175, 215'];
       const petalPts = [];
       for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) {
         const i = (y * W + x) * 4;
         if (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 > 75) petalPts.push({ x, y });
       }
-      for (let tries = 0; words.length < target && tries < 4500; tries++) {
-        const x = 28 + Math.random() * (W - 56), y = 26 + Math.random() * (H - 52), idx = ((y | 0) * W + (x | 0)) * 4;
-        if (data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11 > 18) continue;
-        if (words.some(w => (w.x - x) ** 2 + (w.y - y) ** 2 < (W < 768 ? 2700 : 4500))) continue;
-        const size = W < 768 ? (11 + Math.random() * 6) : (13 + Math.random() * 10);
+      const mCanvas = document.createElement('canvas'), mCtx = mCanvas.getContext('2d');
+      for (let tries = 0; words.length < target && tries < 6000; tries++) {
+        const size = isMob ? (10 + Math.random() * 4.5) : (13 + Math.random() * 9);
         const italic = Math.random() < 0.65;
         const fontStr = `${italic ? 'italic ' : ''}300 ${size.toFixed(1)}px Georgia, serif`;
+        mCtx.font = fontStr;
+        const maxW = Math.max(...LANGS.map(l => mCtx.measureText(l).width));
+        const hw = maxW * 0.56 + (isMob ? 8 : 14);
+        const hh = size * 0.95 + (isMob ? 7 : 12);
+        const padX = hw + 10, padY = hh + 14;
+        if (W <= padX * 2 || H <= padY * 2) continue;
+        const x = padX + Math.random() * (W - padX * 2);
+        const y = padY + Math.random() * (H - padY * 2);
+        const idx = ((y | 0) * W + (x | 0)) * 4;
+        if (data[idx] * 0.3 + data[idx + 1] * 0.59 + data[idx + 2] * 0.11 > 18) continue;
+        if (words.some(w => Math.abs(w.x - x) < (w.hw + hw) && Math.abs(w.y - y) < (w.hh + hh))) continue;
         const langPts = LANGS.map(txt => sampleTextPoints(txt, fontStr));
         const startLang = (Math.random() * LANGS.length) | 0;
         const pts = langPts[startLang];
@@ -124,10 +135,10 @@
           dx: p.dx, dy: p.dy, lag: Math.random() * 0.35
         }));
         words.push({
-          x, y, size, italic, fontStr, langPts, seeds, morphSeeds: null,
+          x, y, hw, hh, size, italic, fontStr, langPts, seeds, morphSeeds: null,
           delay: 15 + Math.random() * 130, assemble: 0,
           ph: Math.random() * 6.2831, sp: 0.015 + Math.random() * 0.02,
-          maxA: 0.32 + Math.random() * 0.42, col: palette[(Math.random() * 4) | 0],
+          maxA: 0.34 + Math.random() * 0.42, col: palette[(Math.random() * 4) | 0],
           lang: startLang, nextSwitch: 110 + ((Math.random() * 260) | 0), switchAnim: 0
         });
       }
@@ -141,7 +152,7 @@
       octx.save(); octx.translate(W, 0); octx.scale(-1, 1); octx.drawImage(img, (W - iw) * 0.5, (H - ih) * 0.5, iw, ih); octx.restore();
       const data = octx.getImageData(0, 0, W, H).data;
       topPt = { x: W * 0.5, y: H * 0.25 }; buildLoveWords(data);
-      const MAX_P = Math.max(220000, (340000 * Math.min(1, (W * H) / (1050 * 780))) | 0);
+      const MAX_P = W < 768 ? 155000 : Math.max(240000, (340000 * Math.min(1, (W * H) / (1050 * 780))) | 0);
       const heart = new Float32Array(MAX_P * 2), pos = new Float32Array(MAX_P * 2), col = new Float32Array(MAX_P * 3), seed = new Float32Array(MAX_P * 4);
       const hR = Math.min(W, H) * (W < 768 ? 0.022 : 0.016);
       pCount = 0; rays = []; t = 0;
@@ -262,6 +273,7 @@
   </script>
 </body>
 </html>
+
 
 
 
