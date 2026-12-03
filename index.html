@@ -230,8 +230,7 @@
             const nextLang = (w.lang + 1) % LANGS.length;
             const spot = findFreeSpot(w);
             w.nx = spot.nx; w.ny = spot.ny;
-            w.arcX = (w.x + w.nx) * 0.5 + (Math.random() - 0.5) * 70;
-            w.arcY = Math.min(w.y, w.ny) - 24 - Math.random() * 45;
+            w.waveDir = Math.random() < 0.5 ? 1 : -1;
             w.morphSeeds = buildMorphSeeds(w.langPts[w.lang], w.langPts[nextLang]);
             w.nextLang = nextLang;
             w.switchAnim = 148;
@@ -243,12 +242,9 @@
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
           const p = 1 - w.switchAnim / 148;
-          const swirl = Math.sin(p * 3.14159);
-          tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.5).toFixed(3)})`;
+          tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.45).toFixed(3)})`;
           for (const s of w.morphSeeds) {
             const u = Math.max(0, Math.min(1, (p - s.lag) / (1 - s.lag)));
-            const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-            const ie = 1 - e;
             const e = u < 0.5 ? 16 * u * u * u * u * u : 1 - Math.pow(-2 * u + 2, 5) / 2;
             const wave = Math.sin(e * 3.14159);
             const sx = w.x + s.ax, sy = w.y + s.ay;
@@ -262,7 +258,7 @@
             w.x = w.nx; w.y = w.ny;
             w.lang = w.nextLang;
             w.morphSeeds = null;
-            w.nextSwitch = 190 + ((Math.random() * 280) | 0);
+            w.nextSwitch = 200 + ((Math.random() * 280) | 0);
           }
           continue;
         }
@@ -298,6 +294,7 @@
   </script>
 </body>
 </html>
+
 
 
 
