@@ -125,7 +125,7 @@
         if (a < 0.01) continue;
         tctx.save(); tctx.translate(w.x, w.y); tctx.rotate(w.rot);
         tctx.font = `${w.italic ? 'italic ' : ''}300 ${w.size.toFixed(1)}px Georgia, serif`;
-        tctx.shadowColor = `rgba(${w.col}, ${(a * 0.9).toFixed(3)})`; tctx.shadowBlur = 10;
+        tctx.shadowColor = "#020204"; tctx.shadowBlur = 14; tctx.fillStyle = `rgba(2, 2, 4, ${(a * 1.4).toFixed(3)})`; tctx.fillText("I Love You", 0, 0); tctx.shadowColor = `rgba(${w.col}, ${(a * 0.9).toFixed(3)})`; tctx.shadowBlur = 10;
         tctx.fillStyle = `rgba(${w.col}, ${a.toFixed(3)})`; tctx.fillText('I Love You', 0, 0); tctx.restore();
       }
     }
@@ -147,6 +147,7 @@
   </script>
 </body>
 </html>
+
 
 
 
