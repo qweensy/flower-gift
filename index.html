@@ -191,12 +191,12 @@
         const formFade = Math.min(1, Math.max(0, (w.assemble - 0.70) / 0.30));
         if (w.assemble >= 1) {
           w.nextSwitch -= dt;
-          if (w.nextSwitch <= 0 && w.switchAnim === 0) w.switchAnim = 76;
+          if (w.nextSwitch <= 0 && w.switchAnim === 0) w.switchAnim = 46;
         }
         let swScale = 1, swAlpha = 1;
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
-          const p = 1 - w.switchAnim / 76;
+          const p = 1 - w.switchAnim / 46;
           swAlpha = Math.abs(Math.cos(p * 3.14159));
           swScale = 1 + 0.12 * Math.sin(p * 3.14159);
           if (p >= 0.5 && !w.switched) {
@@ -224,7 +224,7 @@
         tctx.fillText(txt, 0, 0);
         if (w.switchAnim > 0) {
           for (let k = 0; k < 4; k++) {
-            const sa = k * 1.57 + t * 0.08, sr = (1 - w.switchAnim / 76) * 22;
+            const sa = k * 1.57 + t * 0.08, sr = (1 - w.switchAnim / 46) * 22;
             tctx.fillStyle = `rgba(255,220,245,${(swAlpha * 0.65).toFixed(2)})`;
             tctx.fillRect(Math.cos(sa) * sr, Math.sin(sa) * sr * 0.5, 1.8, 1.8);
           }
@@ -256,6 +256,7 @@
   </script>
 </body>
 </html>
+
 
 
 
