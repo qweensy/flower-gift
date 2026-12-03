@@ -89,6 +89,15 @@
       }
       return pts;
     }
+    function buildMorphSeeds(fromPts, toPts) {
+      const n = Math.max(fromPts.length, toPts.length), out = [];
+      for (let i = 0; i < n; i++) {
+        const a = fromPts[i % fromPts.length], b = toPts[i % toPts.length];
+        const ang = (i * 2.39996) % 6.2831;
+        out.push({ ax: a.dx, ay: a.dy, bx: b.dx, by: b.dy, jx: Math.cos(ang) * 14, jy: Math.sin(ang) * 9, lag: (i % 7) * 0.03 });
+      }
+      return out;
+    }
     function buildLoveWords(data) {
       words = []; const target = W < 768 ? 44 : 78;
       const palette = ['255, 195, 225', '245, 130, 185', '235, 238, 255', '255, 175, 215'];
@@ -104,7 +113,9 @@
         const size = W < 768 ? (11 + Math.random() * 6) : (13 + Math.random() * 10);
         const italic = Math.random() < 0.65;
         const fontStr = `${italic ? 'italic ' : ''}300 ${size.toFixed(1)}px Georgia, serif`;
-        const pts = sampleTextPoints('I Love You', fontStr);
+        const langPts = LANGS.map(txt => sampleTextPoints(txt, fontStr));
+        const startLang = (Math.random() * LANGS.length) | 0;
+        const pts = langPts[startLang];
         const src = petalPts[(Math.random() * petalPts.length) | 0] || topPt;
         const seeds = pts.map(p => ({
           sx: src.x + (Math.random() - 0.5) * 26, sy: src.y + (Math.random() - 0.5) * 26,
@@ -113,12 +124,11 @@
           dx: p.dx, dy: p.dy, lag: Math.random() * 0.35
         }));
         words.push({
-          x, y, size, italic, fontStr, seeds,
+          x, y, size, italic, fontStr, langPts, seeds, morphSeeds: null,
           delay: 15 + Math.random() * 130, assemble: 0,
           ph: Math.random() * 6.2831, sp: 0.015 + Math.random() * 0.02,
-          driftX: (Math.random() - 0.5) * 0.09, driftY: -0.04 - Math.random() * 0.08,
-          maxA: 0.30 + Math.random() * 0.42, col: palette[(Math.random() * 4) | 0],
-          lang: (Math.random() * LANGS.length) | 0, nextSwitch: 90 + ((Math.random() * 260) | 0), switchAnim: 0
+          maxA: 0.32 + Math.random() * 0.42, col: palette[(Math.random() * 4) | 0],
+          lang: startLang, nextSwitch: 110 + ((Math.random() * 260) | 0), switchAnim: 0
         });
       }
     }
@@ -191,46 +201,42 @@
         const formFade = Math.min(1, Math.max(0, (w.assemble - 0.70) / 0.30));
         if (w.assemble >= 1) {
           w.nextSwitch -= dt;
-          if (w.nextSwitch <= 0 && w.switchAnim === 0) w.switchAnim = 46;
+          if (w.nextSwitch <= 0 && w.switchAnim === 0) {
+            const nextLang = (w.lang + 1) % LANGS.length;
+            w.morphSeeds = buildMorphSeeds(w.langPts[w.lang], w.langPts[nextLang]);
+            w.nextLang = nextLang;
+            w.switchAnim = 56;
+          }
         }
-        let swScale = 1, swAlpha = 1;
+        const baseA = w.maxA * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * formFade;
+        if (baseA < 0.01) continue;
+
         if (w.switchAnim > 0) {
           w.switchAnim = Math.max(0, w.switchAnim - dt);
-          const p = 1 - w.switchAnim / 46;
-          swAlpha = Math.abs(Math.cos(p * 3.14159));
-          swScale = 1 + 0.12 * Math.sin(p * 3.14159);
-          if (p >= 0.5 && !w.switched) {
-            w.lang = (w.lang + 1) % LANGS.length;
-            w.switched = true;
+          const p = 1 - w.switchAnim / 56;
+          const swirl = Math.sin(p * 3.14159);
+          tctx.fillStyle = `rgba(${w.col}, ${Math.min(0.95, baseA * 1.45).toFixed(3)})`;
+          for (const s of w.morphSeeds) {
+            const u = Math.max(0, Math.min(1, (p - s.lag) / (1 - s.lag)));
+            const e = u * u * (3 - 2 * u);
+            const px = w.x + s.ax + (s.bx - s.ax) * e + s.jx * swirl;
+            const py = w.y + s.ay + (s.by - s.ay) * e + s.jy * swirl;
+            tctx.fillRect(px, py, 1.45, 1.45);
           }
           if (w.switchAnim === 0) {
-            w.switched = false;
-            w.nextSwitch = 180 + ((Math.random() * 260) | 0);
+            w.lang = w.nextLang;
+            w.morphSeeds = null;
+            w.nextSwitch = 180 + ((Math.random() * 280) | 0);
           }
+          continue;
         }
-        const a = w.maxA * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(w.ph + t * w.sp))) * swAlpha * formFade;
-        if (a < 0.01) continue;
+
         const txt = LANGS[w.lang];
-        tctx.save();
-        tctx.translate(w.x, w.y);
-        tctx.scale(swScale, swScale);
         tctx.font = w.fontStr;
-        const tw = tctx.measureText(txt).width;
-        tctx.fillStyle = '#020204';
-        tctx.fillRect(-tw * 0.54, -w.size * 0.65, tw * 1.08, w.size * 1.3);
-        tctx.fillStyle = `rgba(${w.col}, ${(a * 0.28).toFixed(3)})`;
-        tctx.fillText(txt, 0, 0);
-        tctx.fillStyle = `rgba(${w.col}, ${a.toFixed(3)})`;
-        tctx.fillText(txt, 0, 0);
-        if (w.switchAnim > 0) {
-          for (let k = 0; k < 4; k++) {
-            const sa = k * 1.57 + t * 0.08, sr = (1 - w.switchAnim / 46) * 22;
-            tctx.fillStyle = `rgba(255,220,245,${(swAlpha * 0.65).toFixed(2)})`;
-            tctx.fillRect(Math.cos(sa) * sr, Math.sin(sa) * sr * 0.5, 1.8, 1.8);
-          }
-        }
-        tctx.fillText(txt, 0, 0);
-        tctx.restore();
+        tctx.fillStyle = `rgba(${w.col}, ${(baseA * 0.26).toFixed(3)})`;
+        tctx.fillText(txt, w.x, w.y);
+        tctx.fillStyle = `rgba(${w.col}, ${baseA.toFixed(3)})`;
+        tctx.fillText(txt, w.x, w.y);
       }
     }
     function loop(ts) {
@@ -256,6 +262,7 @@
   </script>
 </body>
 </html>
+
 
 
 
